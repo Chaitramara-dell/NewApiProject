@@ -1,0 +1,364 @@
+openapi: 3.0.3
+info:
+  title: Pet Adoption API
+  description: |
+    The Pet Adoption API allows users to browse available pets, register adopters, 
+    and manage adoption requests.  
+    This API uses JWT-based authentication and supports both admin and user operations.
+  version: 1.0.0
+  contact:
+    name: PetAdopt Support
+    email: support@petadopt.com
+    url: https://petadopt.com/support
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: https://api.petadopt.com/v1
+    description: Production Server
+  - url: https://staging.petadopt.com/v1
+    description: Staging Server
+
+tags:
+  - name: Authentication
+    description: Endpoints for user login and registration
+  - name: Pets
+    description: Manage and view pet listings
+  - name: Adoptions
+    description: Handle adoption requests
+
+paths:
+  /auth/register:
+    post:
+      tags: [Authentication]
+      summary: Register a new user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+            example:
+              name: Alice Johnson
+              email: alice@example.com
+              password: securepass123
+      responses:
+        '201':
+          description: User registered successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          description: Invalid input or existing user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /auth/login:
+    post:
+      tags: [Authentication]
+      summary: Login and get a JWT token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+            example:
+              email: alice@example.com
+              password: securepass123
+      responses:
+        '200':
+          description: Successful login
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          description: Unauthorized (invalid credentials)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /pets:
+    get:
+      tags: [Pets]
+      summary: Get a list of all available pets
+      parameters:
+        - name: species
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Filter pets by species (e.g. Dog, Cat)
+        - name: age
+          in: query
+          required: false
+          schema:
+            type: integer
+          description: Filter pets by maximum age
+      responses:
+        '200':
+          description: List of available pets
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Pet'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+    post:
+      tags: [Pets]
+      summary: Add a new pet to the adoption list (Admin only)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewPetRequest'
+            example:
+              name: "Bella"
+              species: "Dog"
+              age: 2
+              gender: "Female"
+              vaccinated: true
+      responses:
+        '201':
+          description: Pet added successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pet'
+        '401':
+          description: Unauthorized access
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /pets/{petId}:
+    get:
+      tags: [Pets]
+      summary: Get pet details by ID
+      parameters:
+        - name: petId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Unique pet ID
+      responses:
+        '200':
+          description: Pet details retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pet'
+        '404':
+          description: Pet not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+    put:
+      tags: [Pets]
+      summary: Update pet details (Admin only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: petId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePetRequest'
+      responses:
+        '200':
+          description: Pet updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pet'
+        '404':
+          description: Pet not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /adoptions:
+    post:
+      tags: [Adoptions]
+      summary: Create a new adoption request
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdoptionRequest'
+            example:
+              petId: "p101"
+              adopterNotes: "Looking for a friendly dog for family."
+      responses:
+        '201':
+          description: Adoption request created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Adoption'
+        '400':
+          description: Invalid request data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    RegisterRequest:
+      type: object
+      required: [name, email, password]
+      properties:
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+        password:
+          type: string
+
+    AuthResponse:
+      type: object
+      properties:
+        token:
+          type: string
+          description: JWT token
+        expiresIn:
+          type: integer
+          example: 3600
+
+    Pet:
+      type: object
+      properties:
+        id:
+          type: string
+          example: p101
+        name:
+          type: string
+          example: Bella
+        species:
+          type: string
+          example: Dog
+        age:
+          type: integer
+          example: 2
+        gender:
+          type: string
+          example: Female
+        vaccinated:
+          type: boolean
+          example: true
+        adopted:
+          type: boolean
+          example: false
+
+    NewPetRequest:
+      type: object
+      required: [name, species, age]
+      properties:
+        name:
+          type: string
+        species:
+          type: string
+        age:
+          type: integer
+        gender:
+          type: string
+        vaccinated:
+          type: boolean
+
+    UpdatePetRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        species:
+          type: string
+        age:
+          type: integer
+        vaccinated:
+          type: boolean
+        adopted:
+          type: boolean
+
+    AdoptionRequest:
+      type: object
+      required: [petId]
+      properties:
+        petId:
+          type: string
+        adopterNotes:
+          type: string
+
+    Adoption:
+      type: object
+      properties:
+        adoptionId:
+          type: string
+          example: a202
+        petId:
+          type: string
+          example: p101
+        adopterId:
+          type: string
+          example: u505
+        status:
+          type: string
+          example: pending
+
+    ErrorResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+          example: 400
+        message:
+          type: string
+          example: Invalid request data
+
